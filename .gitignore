@@ -15,3 +15,8 @@ seed/media/
 .claude/
 node_modules/
 .DS_Store
+
+# Cloudflare tools
+.wrangler/
+cloudflare/dist/
+.dev.vars*

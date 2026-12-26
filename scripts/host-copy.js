@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ROOT, DATA_DIR, UPLOADS } from '../lib/config.js';
+import { ROOT, DATA_DIR, UPLOADS } from '../lib/paths.js';
 
 const out = path.resolve(process.argv[2] || path.join(ROOT, '..', 'upload-to-host'));
 const mark = path.join(out, 'host-copy.txt');
@@ -22,7 +22,7 @@ fs.mkdirSync(up, { recursive: true, mode: 0o700 });
 const live = new DatabaseSync(path.join(DATA_DIR, 'site.db'), { readOnly: true });
 live.prepare('VACUUM INTO ?').run(file); live.close();
 const db = new DatabaseSync(file);
-db.exec('PRAGMA secure_delete=ON; DELETE FROM admin; DELETE FROM sessions; DELETE FROM audit; DELETE FROM enquiries; DELETE FROM bookings; DROP TABLE IF EXISTS hits; DELETE FROM settings WHERE key=\'notes_read\'; VACUUM;');
+db.exec('PRAGMA secure_delete=ON; DELETE FROM admin; DELETE FROM sessions; DELETE FROM audit; DELETE FROM enquiries; DELETE FROM bookings; DROP TABLE IF EXISTS hits; DROP TABLE IF EXISTS temp; DELETE FROM settings WHERE key=\'notes_read\'; VACUUM;');
 
 const used = new Set();
 for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all())

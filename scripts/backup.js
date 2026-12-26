@@ -1,2 +1,2 @@
-import { backup } from '../lib/db.js';
+import { backup } from '#platform';
 console.log('Saved', backup());
