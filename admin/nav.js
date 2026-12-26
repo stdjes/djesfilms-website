@@ -32,9 +32,11 @@ export function find(S, text) {
 export function sidebar(el, S, view, { logo, go, counts, logout, scroll = 0 }) {
   const now = groupOf(S, view), badge = n => n ? el('em', { textContent: n }) : null;
   const link = id => el('button', { onclick: () => go(id), 'aria-current': view === id ? 'page' : null }, nameOf(S, id), badge(counts[id]));
+  // Only one group is open at a time: opening one closes the last.
+  const show = n => groups.forEach((g, i) => { g.lastChild.hidden = i !== n; g.firstChild.setAttribute('aria-expanded', String(i === n)); });
   const groups = groupsOf(S).map(([name, ids], i) => {
     const box = el('div', { className: 'kids', id: 'group' + i, hidden: name !== now }, ids.map(link));
-    const head = el('button', { className: 'group', 'aria-expanded': String(name === now), 'aria-controls': box.id, onclick: () => { box.hidden = !box.hidden; head.setAttribute('aria-expanded', String(!box.hidden)); } }, el('span', { textContent: name }), badge(ids.reduce((n, id) => n + (counts[id] || 0), 0)), el('i', { 'aria-hidden': 'true' }));
+    const head = el('button', { className: 'group', 'aria-expanded': String(name === now), 'aria-controls': box.id, onclick: () => show(box.hidden ? i : -1) }, el('span', { textContent: name }), badge(ids.reduce((n, id) => n + (counts[id] || 0), 0)), el('i', { 'aria-hidden': 'true' }));
     return el('div', { className: 'set' + (name === now ? ' here' : '') }, head, box);
   });
   const list = el('div', { className: 'tree' }, link('home'), groups), found = el('div', { className: 'found', hidden: true, role: 'status' });
