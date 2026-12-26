@@ -19,7 +19,7 @@
     "host-copy": "node scripts/host-copy.js",
     "reset-login": "node scripts/reset-login.js",
     "test:cloudflare": "CLOUD=1 node --test --test-concurrency=1 test/",
-    "dev:cloudflare": "wrangler dev",
+    "dev:cloudflare": "wrangler dev --port 8787 --var SITE_URL:http://localhost:8787",
     "deploy:cloudflare": "wrangler deploy",
     "copy:cloudflare": "node cloudflare/copy.js"
   },
