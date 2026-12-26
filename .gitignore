@@ -1,0 +1,17 @@
+# private content and logins
+data/
+upload-to-host/
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+setup-code.txt
+
+# large sample videos
+seed/media/
+
+# this computer only
+.claude/
+node_modules/
+.DS_Store
