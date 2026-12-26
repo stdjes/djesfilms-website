@@ -30,9 +30,9 @@ const reload = async () => { S = await api('GET', 'all'); draw(); };
 async function start() {
   const st = await api('GET', 'state').catch(e => ({ err: e.message }));
   if (st.in) { csrf = st.csrf; two = st.two; codesLeft = st.codes; piece = st.piece; await reload(); return; }
-  gate(st.setup, st.err);
+  gate(st.setup, st.err, st.cloud);
 }
-function gate(setup, problem) {
+function gate(setup, problem, cloud) {
   const err = el('p', { className: 'err', role: 'alert', textContent: problem || '' });
   const pw = el('input', { type: 'password', name: 'password', autocomplete: setup ? 'new-password' : 'current-password', required: true });
   const again = el('input', { type: 'password', autocomplete: 'new-password' }), code = el('input', { type: 'text', autocomplete: 'off', spellcheck: false });
@@ -47,7 +47,7 @@ function gate(setup, problem) {
       if (o.need_code) { otpL.hidden = false; otp.focus(); } else { view = 'home'; await start(); }
     } catch (x) { err.textContent = x.message; } finally { go.disabled = false; }
   } }, logo(), el('h1', { textContent: setup ? 'Choose your password' : 'Log in' }),
-    el('p', { textContent: setup ? 'The setup code is in the file data/setup-code.txt, inside the site folder. It proves this is your computer.' : 'This dashboard is only for you.' }),
+    el('p', { textContent: setup ? `The setup code is in the file data/${cloud ? 'cloudflare-' : ''}setup-code.txt, inside the site folder on your computer. It proves this site is yours.` : 'This dashboard is only for you.' }),
     setup && el('label', {}, 'Setup code', code), el('label', {}, setup ? 'New password' : 'Password', pw, setup && el('small', { textContent: 'At least 12 characters. A few unrelated words work well.' })), setup && el('label', {}, 'Password again', again), otpL, go, err);
   app.replaceChildren(el('div', { className: 'gate' }, f)); (setup ? code : pw).focus();
 }
