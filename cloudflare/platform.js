@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:workers';
 import { Halt } from '../lib/halt.js';
 import { sendWhatsApp } from '../lib/whatsapp.js';
-import { callLink as ask } from '../lib/calendar.js';
+import { callLink as ask, sendReply } from '../lib/calendar.js';
 
 let storage; // the live database, handed over each time the site wakes up
 export const connect = s => { storage = s; };
@@ -37,6 +37,7 @@ export async function mail({ subject, text, html }) {
 }
 export const whatsapp = values => sendWhatsApp(env, values);
 export const callLink = call => ask(env, call);
+export const reply = letter => sendReply(env, letter);
 // Written by the worker from what Cloudflare knows, never by the visitor.
 export const place = req => { try { return JSON.parse(decodeURIComponent(req.headers['x-visitor-place'] || '')); } catch { return {}; } };
 
