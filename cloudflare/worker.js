@@ -72,7 +72,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (request.headers.get('host') !== new URL(env.SITE_URL).host) throw new Halt(421, 'Unknown address.');
+      // One public address: www, plain http and the old test address all lead to it.
+      const main = new URL(env.SITE_URL), host = request.headers.get('host') || '';
+      const other = host === 'www.' + main.host || host.endsWith('.workers.dev') || (host === main.host && url.protocol === 'http:');
+      if (main.protocol === 'https:' && (host !== main.host || url.protocol === 'http:') && other && ['GET', 'HEAD'].includes(request.method)) return protect(new Response(null, { status: 301, headers: { Location: main.origin + url.pathname + url.search } }), env);
+      if (host !== main.host) throw new Halt(421, 'Unknown address.');
       if (url.pathname.startsWith('/media/')) return protect(await media(request, env, url.pathname.slice(7)), env);
       if (['/admin', '/admin/'].includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
         const page = await env.ASSETS.fetch(new URL('/admin/', url));

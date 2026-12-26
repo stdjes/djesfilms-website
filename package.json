@@ -20,7 +20,7 @@
     "reset-login": "node scripts/reset-login.js",
     "test:cloudflare": "CLOUD=1 node --test --test-concurrency=1 test/",
     "dev:cloudflare": "wrangler dev --port 8787 --var SITE_URL:http://localhost:8787",
-    "deploy:cloudflare": "wrangler deploy",
+    "deploy:cloudflare": "wrangler deploy --domain djesfilms.com --domain www.djesfilms.com",
     "copy:cloudflare": "node cloudflare/copy.js"
   },
   "devDependencies": {
