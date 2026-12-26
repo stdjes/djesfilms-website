@@ -7,7 +7,7 @@ const el = (tag, props = {}, ...kids) => {
   for (const [k, v] of Object.entries(props)) { if (v === undefined || v === null) continue; k.includes('-') || k === 'role' ? e.setAttribute(k, v) : e[k] = v; }
   e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return e;
 };
-const app = $('#app'); let csrf = '', S, view = 'home', editing = null, filter = 0, two = false, codesLeft = 0, dirty = false;
+const app = $('#app'); let csrf = '', piece = 0, S, view = 'home', editing = null, filter = 0, two = false, codesLeft = 0, dirty = false;
 const media = n => '/media/' + n;
 let tt; const toast = (t, bad) => { const b = $('#toast'); b.textContent = t; b.className = 'on' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => { b.className = ''; }, bad ? 6000 : 2400); };
 const logo = () => el('div', { className: 'logo', role: 'img', 'aria-label': 'djesfilms' }, el('img', { src: '/img/logo.png', alt: '' }), el('i'));
@@ -29,10 +29,10 @@ const reload = async () => { S = await api('GET', 'all'); draw(); };
 // ------------------------------------------------------------------ log in
 async function start() {
   const st = await api('GET', 'state').catch(e => ({ err: e.message }));
-  if (st.in) { csrf = st.csrf; two = st.two; codesLeft = st.codes; await reload(); return; }
-  gate(st.setup, st.err);
+  if (st.in) { csrf = st.csrf; two = st.two; codesLeft = st.codes; piece = st.piece; await reload(); return; }
+  gate(st.setup, st.err, st.cloud);
 }
-function gate(setup, problem) {
+function gate(setup, problem, cloud) {
   const err = el('p', { className: 'err', role: 'alert', textContent: problem || '' });
   const pw = el('input', { type: 'password', name: 'password', autocomplete: setup ? 'new-password' : 'current-password', required: true });
   const again = el('input', { type: 'password', autocomplete: 'new-password' }), code = el('input', { type: 'text', autocomplete: 'off', spellcheck: false });
@@ -47,7 +47,7 @@ function gate(setup, problem) {
       if (o.need_code) { otpL.hidden = false; otp.focus(); } else { view = 'home'; await start(); }
     } catch (x) { err.textContent = x.message; } finally { go.disabled = false; }
   } }, logo(), el('h1', { textContent: setup ? 'Choose your password' : 'Log in' }),
-    el('p', { textContent: setup ? 'The setup code is in the file data/setup-code.txt, inside the site folder. It proves this is your computer.' : 'This dashboard is only for you.' }),
+    el('p', { textContent: setup ? `The setup code is in the file data/${cloud ? 'cloudflare-' : ''}setup-code.txt, inside the site folder on your computer. It proves this site is yours.` : 'This dashboard is only for you.' }),
     setup && el('label', {}, 'Setup code', code), el('label', {}, setup ? 'New password' : 'Password', pw, setup && el('small', { textContent: 'At least 12 characters. A few unrelated words work well.' })), setup && el('label', {}, 'Password again', again), otpL, go, err);
   app.replaceChildren(el('div', { className: 'gate' }, f)); (setup ? code : pw).focus();
 }
@@ -179,11 +179,22 @@ function build(fields, row) {
   }
   return { nodes, busy: () => busy > 0, values: () => Object.fromEntries(Object.entries(get).map(([k, g]) => [k, g()])) };
 }
-const send = (blob, kind, progress) => new Promise((ok, no) => {
-  const x = new XMLHttpRequest(); x.open('PUT', '/api/admin/upload/' + kind); x.setRequestHeader('X-CSRF', csrf); x.setRequestHeader('Content-Type', 'application/octet-stream');
-  if (progress) x.upload.onprogress = e => progress(e.loaded / e.total);
-  x.onerror = () => no(new Error('The upload stopped. Try again.')); x.onload = () => { let o = {}; try { o = JSON.parse(x.responseText); } catch {} x.status === 200 ? ok(o.name) : no(new Error(o.error || 'The upload failed. Try again.')); }; x.send(blob);
+const put = (path, blob, progress) => new Promise((ok, no) => {
+  const x = new XMLHttpRequest(); x.open('PUT', '/api/admin/upload/' + path); x.setRequestHeader('X-CSRF', csrf); x.setRequestHeader('Content-Type', 'application/octet-stream');
+  if (progress) x.upload.onprogress = e => progress(e.loaded);
+  x.onerror = () => no(new Error('The upload stopped. Try again.')); x.onload = () => { let o = {}; try { o = JSON.parse(x.responseText); } catch {} x.status === 200 ? ok(o) : no(new Error(o.error || 'The upload failed. Try again.')); }; x.send(blob);
 });
+// Some hosts only take large files in pieces. The server says how big a piece may be.
+async function send(blob, kind, progress = () => {}) {
+  const size = blob.size, to = done => progress(done / size);
+  if (!piece || size <= piece) return (await put(kind, blob, to)).name;
+  const n = Math.ceil(size / piece), first = await put(kind + '?start=1', blob.slice(0, piece), to), parts = [first.etag], at = `${kind}?key=${first.key}&id=${encodeURIComponent(first.id)}&part=`;
+  for (let i = 1; i < n; i++) {
+    const cut = blob.slice(i * piece, (i + 1) * piece), go = () => put(at + (i + 1), cut, d => to(i * piece + d));
+    parts.push((await go().catch(go)).etag); // one more try if the connection drops
+  }
+  return (await api('POST', 'upload/' + at + n, { parts })).name;
+}
 const canvas = (src, w, h, type = 'image/jpeg') => new Promise(done => { const k = Math.min(1, 1920 / Math.max(w, h)), c = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) }); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); c.toBlob(done, type, .88); });
 // Redrawing a photo makes it lighter and removes hidden details such as GPS location.
 async function shrink(file) { let b; try { b = await createImageBitmap(file); } catch { throw new Error('Upload a JPG, PNG or WebP image.'); } return canvas(b, b.width, b.height, file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'); }

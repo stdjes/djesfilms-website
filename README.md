@@ -43,3 +43,12 @@ The site already gives them what they need: `/sitemap.xml`, `/robots.txt`, `/llm
 3. **Bing Webmaster Tools:** do the same. Copilot and other assistants use Bing.
 4. Put your website address on LinkedIn, YouTube, Instagram, TikTok and Facebook, with the same name and job title everywhere.
 5. **Countries in the statistics** need Cloudflare in front of the site and `TRUST_PROXY=1`.
+
+## Running on Cloudflare
+
+The same site also runs on Cloudflare: pages and database in a Durable Object, videos and photos in R2, design files served by Cloudflare. The code that differs is in `cloudflare/`.
+
+- `npm run dev:cloudflare` runs it on this computer, `npm run test:cloudflare` runs the security checks on it.
+- **First time online:** turn on R2 in the Cloudflare dashboard, run `npx wrangler login` and create the bucket `djesfilms-media`. Set the secret `SETUP_CODE`, put the public address in `wrangler.jsonc` as `SITE_URL`, and run `npm run deploy:cloudflare`.
+- **Content:** `npm run copy:cloudflare -- files` copies the videos and photos. `npm run copy:cloudflare -- content https://address` copies the text, and only works before a password is chosen. After that the dashboard online is the real one.
+- **Going back:** Cloudflare keeps 30 days of database history.

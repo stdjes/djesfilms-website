@@ -3,12 +3,27 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
+  "imports": {
+    "#platform": {
+      "workerd": "./cloudflare/platform.js",
+      "default": "./lib/platform.js"
+    }
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node --test --test-concurrency=1 test/",
     "backup": "node scripts/backup.js",
     "host-copy": "node scripts/host-copy.js",
-    "reset-login": "node scripts/reset-login.js"
+    "reset-login": "node scripts/reset-login.js",
+    "test:cloudflare": "CLOUD=1 node --test --test-concurrency=1 test/",
+    "dev:cloudflare": "wrangler dev --port 8787 --var SITE_URL:http://localhost:8787",
+    "deploy:cloudflare": "wrangler deploy --domain djesfilms.com --domain www.djesfilms.com",
+    "copy:cloudflare": "node cloudflare/copy.js"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
   }
 }

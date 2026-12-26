@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, all, insert } from '../lib/db.js';
-import { DATA_DIR, UPLOADS } from '../lib/config.js';
+import { DATA_DIR, UPLOADS } from '../lib/paths.js';
 
 const LIST = path.join(DATA_DIR, 'reviews-done.json');
 const done = fs.existsSync(LIST) ? JSON.parse(fs.readFileSync(LIST, 'utf8')) : [];
