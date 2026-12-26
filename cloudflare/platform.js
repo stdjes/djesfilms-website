@@ -2,6 +2,7 @@
 // videos and photos in R2, and the design files are served by Cloudflare itself.
 import { env } from 'cloudflare:workers';
 import { Halt } from '../lib/halt.js';
+import { sendWhatsApp } from '../lib/whatsapp.js';
 
 let storage; // the live database, handed over each time the site wakes up
 export const connect = s => { storage = s; };
@@ -33,6 +34,7 @@ export async function mail({ subject, text, replyTo }) {
   if (!env.ALERT_TO || !env.ALERTS) return;
   await env.ALERTS.send({ to: env.ALERT_TO, from: { email: 'alerts@' + new URL(env.SITE_URL).hostname, name: 'djesfilms website' }, subject, text, ...(replyTo ? { replyTo } : {}) });
 }
+export const whatsapp = values => sendWhatsApp(env, values);
 
 export const PIECE = 20 * 2 ** 20; // larger files arrive in pieces of this size
 // The worker answers these before the site is asked.
