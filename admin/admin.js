@@ -156,12 +156,12 @@ function build(fields, row) {
   function picks(k, f, start) {
     const from = S.data[f.to], c = S.schema[f.to], by = new Map(from.map(x => [x.id, x])), name = x => x.name || x[c.title];
     let ids = []; try { ids = JSON.parse(start || '[]').filter(id => by.has(id)); } catch {}
-    get[k] = () => ids; const box = el('ol', { className: 'picks' }), add = el('select', { 'aria-label': 'Add a video', onchange: () => { if (add.value) { ids.push(Number(add.value)); touch(); paint(); } } });
+    get[k] = () => ids; const box = el('ol', { className: 'picks' }), add = el('select', { 'aria-label': `Add a ${c.one}`, onchange: () => { if (add.value) { ids.push(Number(add.value)); touch(); paint(); } } });
     const move = (i, d) => { ids.splice(i + d, 0, ...ids.splice(i, 1)); touch(); paint(); box.children[i + d]?.querySelector('button:not(:disabled)')?.focus(); };
     const paint = () => {
       box.replaceChildren(...ids.map((id, i) => { const x = by.get(id), n = name(x); return el('li', {}, x[c.thumb] ? el('img', { src: media(x[c.thumb]), alt: '' }) : el('i'), el('span', {}, n, !x.visible && el('small', { textContent: 'Hidden on the site, so it will not show' })),
         el('button', { type: 'button', textContent: '↑', 'aria-label': `Move ${n} up`, disabled: !i, onclick: () => move(i, -1) }), el('button', { type: 'button', textContent: '↓', 'aria-label': `Move ${n} down`, disabled: i === ids.length - 1, onclick: () => move(i, 1) }), el('button', { type: 'button', textContent: '×', 'aria-label': `Remove ${n}`, onclick: () => { ids.splice(i, 1); touch(); paint(); } })); }));
-      add.disabled = ids.length >= f.max; add.replaceChildren(el('option', { value: '', textContent: 'Add a video…' }), ...from.filter(x => !ids.includes(x.id)).map(x => el('option', { value: x.id, textContent: name(x) })));
+      add.disabled = ids.length >= f.max; add.replaceChildren(el('option', { value: '', textContent: `Add a ${c.one}…` }), ...from.filter(x => !ids.includes(x.id)).map(x => el('option', { value: x.id, textContent: name(x) })));
     };
     paint(); return el('div', {}, el('label', { textContent: f.label }), box, add, f.help && el('small', { className: 'help', textContent: f.help }));
   }

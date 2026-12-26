@@ -330,3 +330,13 @@ dialog.pop{width:min(92vw,500px);max-height:calc(100dvh - 32px);overflow-y:auto;
 /* The request button is dark on the light theme and light on the dark one. */
 .btn.ask{background:var(--w);color:var(--k);box-shadow:none}@media(hover:hover){.btn.ask:hover{filter:none;opacity:.86}}
 @media(max-width:560px){.dock:has(.ask+.line){grid-template-columns:1.4fr 1fr}.dock .ask,.dock .ask+.line{font-size:15.5px}}
+
+/* job pages: the best video sits beside the headline, then testimonials and work history */
+.job-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:clamp(32px,5vw,80px);align-items:center}.job-hero.landscape{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)}.job-hero:not(:has(.lead)){grid-template-columns:1fr}.job-hero h1{font-size:clamp(40px,4.9vw,68px)}.job-hero.landscape h1{font-size:clamp(38px,4.2vw,58px)}
+.job-hero .rows.lead{display:block;margin:0;padding:0}.rows.lead article:is(.portrait,.landscape){display:block}.rows.lead .open{width:100%}.job-top .cap{margin-top:14px;font-size:15px;line-height:1.45;max-width:none}.cap b{display:block;font-weight:600;color:var(--w)}.cap span{color:var(--g)}
+.job .about{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:24px 36px;margin-top:22px}.job .about h4{margin-top:0}.job .about p{font-size:16px}.job .about+h2{margin-top:clamp(56px,6vw,84px)}
+main>:is(.job-said,.job-past){padding-top:clamp(56px,6vw,84px);padding-bottom:0}:is(.job-said,.job-past) h2{font-size:clamp(28px,2.6vw,36px)}
+.quotes.still{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));overflow:visible;margin:24px 0 0;padding:0}.quotes.still figure:only-child{min-height:0}.quotes .did{display:block;margin-top:4px;color:var(--soft)}
+.job-past ul{list-style:none;margin:20px 0 0;padding:0;border-top:1px solid var(--l)}.job-past li{display:grid;grid-template-columns:1.6fr .8fr auto;gap:4px 28px;align-items:baseline;padding:16px 0;border-bottom:1px solid var(--l)}.job-past b{font-weight:600}.job-past span{color:var(--g);font-size:16px}.job-past span:last-child{min-width:190px;text-align:right}
+@media(max-width:860px){.job-hero,.job-hero.landscape{grid-template-columns:1fr;gap:36px}.job-hero.portrait .lead{max-width:300px}.job-past li{grid-template-columns:1fr}.job-past span:last-child{text-align:left}}
+.job-top .job-hero>div>p:not(.who,.cta){max-width:600px;margin-top:22px;font-size:clamp(17px,1.4vw,20px);color:var(--soft)}

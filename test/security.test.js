@@ -93,6 +93,10 @@ test('job pages show only the chosen videos, and stay out of search', async () =
   const made = await admin('POST', 'items/jobs', { title: x, slug: 'Short Form', text: x, picks: [b, a], more: x }); assert.equal(made.status, 200); const id = (await made.json()).id;
   const r = await call('GET', '/for/short-form'); assert.equal(r.status, 200); assert.match(r.headers.get('x-robots-tag'), /noindex/); const h = await r.text();
   assert.ok(h.indexOf('Second Pick') > 0 && h.indexOf('Second Pick') < h.indexOf('First Pick')); assert.ok(!h.includes('Left Out')); assert.doesNotMatch(h, /<script>|<script(?![^>]*src=)(?! type="application\/ld\+json">)|\sstyle=|\son\w+=/i);
+  const q = (await (await admin('POST', 'items/testimonials', { quote: 'Great work ' + x, name: 'Test Client', company: 'Test Brand', work: 'Test Film ' + x })).json()).id;
+  assert.equal((await admin('PUT', 'items/jobs/' + id, { quotes: [q] })).status, 200); assert.equal((await admin('PUT', 'items/jobs/' + id, { quotes: [999999] })).status, 400);
+  const said = await (await call('GET', '/for/short-form')).text(); for (const t of ['Test Client', 'Worked together on Test Film', 'Work history', 'Aug 2019 to present']) assert.ok(said.includes(t), t); assert.doesNotMatch(said, /<script>/);
+  await admin('PUT', 'items/testimonials/' + q, { visible: false }); assert.ok(!(await (await call('GET', '/for/short-form')).text()).includes('Test Client'), 'a hidden testimonial is skipped'); await admin('DELETE', 'items/testimonials/' + q);
   for (const u of ['/', '/portfolio']) assert.ok(!(await (await call('GET', u)).text()).includes('/for/'), 'not linked');
   assert.equal((await admin('POST', 'items/jobs', { title: 'Copy', slug: 'short-form' })).status, 409);
   for (const bad of [{ picks: [999999] }, { picks: ['1'] }, { picks: '1' }, { slug: '../admin' }, { slug: '' }]) assert.equal((await admin('PUT', 'items/jobs/' + id, bad)).status, 400, JSON.stringify(bad));
