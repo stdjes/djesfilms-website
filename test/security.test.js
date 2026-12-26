@@ -88,6 +88,8 @@ test('job pages show only the chosen videos, and stay out of search', async () =
   for (const bad of [{ picks: [999999] }, { picks: ['1'] }, { picks: '1' }, { slug: '../admin' }, { slug: '' }]) assert.equal((await admin('PUT', 'items/jobs/' + id, bad)).status, 400, JSON.stringify(bad));
   assert.equal((await admin('PUT', 'items/jobs/' + id, { slug: 'short-form' })).status, 200, 'keeps its own address');
   await admin('DELETE', 'items/projects/' + b); assert.equal((await call('GET', '/for/short-form')).status, 200, 'a deleted video is skipped');
+  const cv = 'a'.repeat(32) + '.pdf'; assert.equal((await admin('PUT', 'items/jobs/' + id, { cv: 'b'.repeat(32) + '.jpg' })).status, 400, 'only a PDF'); assert.equal((await admin('PUT', 'items/jobs/' + id, { cv })).status, 200);
+  assert.ok((await (await call('GET', '/for/short-form')).text()).includes(cv), 'the page offers its own CV'); assert.ok(!(await (await call('GET', '/')).text()).includes(cv));
   await admin('PUT', 'items/jobs/' + id, { visible: false }); assert.equal((await call('GET', '/for/short-form')).status, 404); assert.equal((await call('GET', '/for/nope')).status, 404);
   await admin('DELETE', 'items/jobs/' + id); await admin('DELETE', 'items/projects/' + a); await admin('DELETE', 'items/projects/' + c);
 });
