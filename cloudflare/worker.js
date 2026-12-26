@@ -22,8 +22,6 @@ export class Site extends DurableObject {
   fetch(request) { return handleAsNodeRequest(PORT, request); }
   // Content from the computer. Only before a password is chosen, and only with the setup code.
   async load(code, content) { return (await import('./load.js')).load(code, content); }
-  // Reviews and other upkeep from the owner's computer.
-  async upkeep(key, job) { return (await import('./load.js')).upkeep(key, job); }
 }
 
 const site = env => env.SITE.get(env.SITE.idFromName('djesfilms'));
@@ -81,7 +79,6 @@ export default {
         return protect(new Response(page.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' } }), env);
       }
       if (url.pathname === '/api/load' && request.method === 'POST') { const { code, content } = await request.json(); return protect(json(200, await site(env).load(code, content)), env); }
-      if (url.pathname === '/api/upkeep' && request.method === 'POST') { const { key, job } = await request.json(); return protect(json(200, await site(env).upkeep(key, job)), env); }
       // The visitor's address comes from Cloudflare, never from the visitor.
       const h = new Headers(request.headers); h.set('x-forwarded-for', request.headers.get('cf-connecting-ip') || '?'); h.set('cf-ipcountry', request.cf?.country || '');
       if (url.pathname.startsWith('/api/admin/upload/')) return protect(await upload(request, env, h, url), env);

@@ -157,9 +157,8 @@ test('large videos arrive in pieces, only from the owner', { skip: !CLOUD }, asy
   const { name } = await done.json(), back = await call('GET', '/media/' + name); assert.equal(back.headers.get('content-type'), 'video/mp4'); assert.ok(Buffer.from(await back.arrayBuffer()).equals(film), 'the same film comes back');
   const cut = await call('GET', '/media/' + name, null, { Range: 'bytes=100-199' }); assert.equal(cut.headers.get('content-range'), `bytes 100-199/${film.length}`); assert.ok(Buffer.from(await cut.arrayBuffer()).equals(film.subarray(100, 200)));
 });
-test('the owner-only doors on Cloudflare stay shut', { skip: !CLOUD }, async () => {
+test('the content door on Cloudflare stays shut', { skip: !CLOUD }, async () => {
   assert.equal((await (await call('POST', '/api/load', { code: CODE, content: {} })).json()).ok, false, 'closed once a password exists');
-  for (const key of ['', 'x', 'a'.repeat(64)]) assert.equal((await (await call('POST', '/api/upkeep', { key, job: { do: 'copy' } })).json()).ok, false);
 });
 test('oversized and broken requests are refused calmly', async () => {
   assert.equal((await call('POST', '/api/enquiries', { name: 'a'.repeat(50000), contact: 'a@b.co' })).status, 413);
