@@ -387,9 +387,20 @@ for (const pick of $$('select[name=budget]')) {
 const answers = f => { const d = Object.fromEntries(new FormData(f)), own = f.elements.budget?.selectedOptions[0]?.hasAttribute('data-own'); if (own) d.budget = d.budget_own.trim(); delete d.budget_own; return d; };
 const form = $('#enquiry');
 $$('[data-pack]').forEach(a => a.addEventListener('click', () => { const t = form.elements.message; if (!t.value) t.value = `I’m interested in: ${a.dataset.pack}`; }));
-if (form) form.onsubmit = async e => {
+// Small windows that close with the X, the button, Escape or a click outside.
+for (const p of $$('.pop')) {
+  $$('.close,[data-shut]', p).forEach(b => { b.onclick = () => p.close(); });
+  p.addEventListener('click', e => { const r = p.getBoundingClientRect(); if (e.target === p && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) p.close(); });
+}
+// WhatsApp takes people away from the site, so it asks first. "No" sends the same details by email.
+const ask = $('#towa');
+if (form) form.onsubmit = e => {
   e.preventDefault(); if (!need(form, ['name', 'contact'])) return;
-  const d = answers(form); d.channel = e.submitter?.value || 'email';
+  const by = e.submitter?.value || 'email'; if (by !== 'whatsapp' || !ask) return sendForm(by);
+  say(form, ''); $$('[data-go]', ask).forEach(b => { b.onclick = () => { ask.close(); sendForm(b.dataset.go); }; }); ask.showModal();
+};
+async function sendForm(channel) {
+  const d = { ...answers(form), channel };
   if (d.link && !/^https?:\/\//i.test(d.link)) d.link = 'https://' + d.link; d.link = d.link.replace(/^http:/i, 'https:');
   const bs = $$('button', form); bs.forEach(b => { b.disabled = true; }); say(form, 'Sending…');
   // Browsers only allow a new tab at the moment of the click, so it opens now and gets its address when the details are saved. Phones go straight to the app.
@@ -401,7 +412,7 @@ if (form) form.onsubmit = async e => {
     else { tab?.close(); say(form, 'Thank you. Your details arrived and I’ll reply soon.'); }
     form.reset();
   } catch (x) { tab?.close(); say(form, x.message, true); } finally { bs.forEach(b => { b.disabled = false; }); }
-};
+}
 
 // One place to get in touch, two ways to do it.
 let morning = () => {};
@@ -426,7 +437,7 @@ if (tabs.length) {
 const call = $('#call');
 if (call) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, key = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-  let byDay = new Map(), month, day, slot; const go = $('.btn', call), [prev, next] = $$('[data-m]', call), who = $('.who', call);
+  let byDay = new Map(), month, day, slot, minutes = 30; const go = $('.btn', call), [prev, next] = $$('[data-m]', call), who = $('.who', call);
   // My time zone by name, and every time in the visitor's own zone.
   let mine = zone, far = false, short = '';
   const part = (z, timeZoneName) => new Intl.DateTimeFormat('en', { timeZone: z, timeZoneName }).formatToParts(new Date()).find(p => p.type === 'timeZoneName').value;
@@ -456,20 +467,28 @@ if (call) {
     who.hidden = !slot; go.disabled = !slot; go.textContent = slot ? `Book ${time(slot)}` : 'Choose a time';
   }
   async function load() {
-    const o = await fetch('/api/calls').then(r => r.json()).catch(() => ({ slots: [] })); byDay = new Map(); if (o.zone) clocks(o);
+    const o = await fetch('/api/calls').then(r => r.json()).catch(() => ({ slots: [] })); byDay = new Map(); if (o.zone) clocks(o); minutes = o.minutes || minutes;
     for (const t of o.slots) { const d = new Date(t), k = key(d); byDay.has(k) ? byDay.get(k).push(d) : byDay.set(k, [d]); }
     const first = [...byDay.values()][0]?.[0]; if (!first) return say(call, 'No free times right now. Send me a message instead.');
     if (!byDay.has(day)) day = key(first); const [y, m] = day.split('-'); month = new Date(y, m, 1); draw();
   }
   prev.onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); draw(); }; next.onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); draw(); };
+  // The good news, with everything they need to turn up.
+  function booked(at, link) {
+    const box = $('#booked'), put = (q, t) => { $(q, box).textContent = t; }, a = $('.join a', box), copy = $('.join button', box);
+    put('.leaf span', at.toLocaleDateString([], { month: 'short' })); put('.leaf b', at.getDate()); put('.day', at.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+    put('.hour', `${time(at)} to ${time(new Date(+at + minutes * 6e4))}, your time (${gmt(zone)})`); put('.theirs', far ? `${theirs(at)} for me` : '');
+    a.hidden = copy.hidden = !link; $('.join p', box).hidden = !!link;
+    if (link) { a.href = link; copy.textContent = 'Copy link'; copy.onclick = async () => { try { await navigator.clipboard.writeText(link); copy.textContent = 'Copied'; } catch { prompt('Your call link', link); } }; }
+    box.showModal(); $('h2', box).focus({ preventScroll: true });
+  }
   call.onsubmit = async e => {
     e.preventDefault(); if (!slot || !need(call, ['name', 'contact'])) return;
     const mail = call.elements.contact; if (!mail.validity.valid) { mail.setAttribute('aria-invalid', true); mail.focus(); return say(call, 'Check your email address, so I can send you the call link.', true); }
     go.disabled = true; go.textContent = 'Booking…';
     try {
       const done = await post('/api/calls', { ...Object.fromEntries(new FormData(call)), starts: slot.toISOString(), visitor_zone: zone });
-      const text = `Booked for ${slot.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}${far ? ` (${theirs(slot)})` : ''}. `;
-      say(call, done.link ? [text, el('a', { href: done.link, target: '_blank', rel: 'noopener noreferrer', textContent: 'This is your call link' }), ', and it is in the invite I sent to your email.'] : text + 'I’ll send you the call link.'); call.reset(); slot = null; await load();
+      say(call, ''); booked(slot, done.link); call.reset(); slot = null; await load();
     } catch (x) { say(call, x.message, true); slot = null; await load(); }
   };
   load();
