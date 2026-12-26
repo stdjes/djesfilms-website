@@ -139,7 +139,8 @@ const cards = $$('.card'), clips = $$('.track button'), head = $('.head'); let l
 // Each clip gets a short turn. A mouse over it (or sound on, on a phone) keeps it playing, and a full turn starts again after.
 const turnFor = (+$('.fan')?.dataset.turn || 10) * 1000, canHover = matchMedia('(hover:hover)'); let used = 0, stayed = false, last = 0;
 const held = () => canHover.matches ? cards[lead].matches(':hover') || $('.sounds').matches(':hover') || !!$('.sounds :focus-visible') : sound;
-const progress = () => { if (!loop?.duration) return 0; const clipAt = loop.currentTime / loop.duration; return held() ? clipAt : Math.min(1, used / (stayed ? turnFor : Math.min(turnFor, loop.duration * 1000))); };
+// The line shows the real place in the video, so a short turn fills only its share of the way round.
+const progress = () => loop?.duration ? loop.currentTime / loop.duration : 0;
 function count(now) {
   const dt = Math.min(now - last, 250); last = now;
   if (!loop || loop.hidden || loop.paused || dlg.open) return;
