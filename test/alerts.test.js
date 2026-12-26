@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { emailPage, device } from '../lib/email.js';
-import { callLink } from '../lib/calendar.js';
+import { callLink, clientTime } from '../lib/calendar.js';
 test('nothing a visitor types can add to the alert email', () => {
   const x = '"><script>alert(1)</script><a href="https://evil.com">', h = emailPage({ site: 'https://djesfilms.com', dashboard: 'https://djesfilms.com/x', title: x, intro: x, when: { day: x, time: x, theirs: x }, actions: [[x, x]], blocks: [[x, [[x, x, x]], x]] });
   assert.doesNotMatch(h, /<script|href="https:\/\/evil/); assert.equal((h.match(/<a /g) || []).length, 3);
@@ -20,4 +20,17 @@ test('devices are named simply', () => {
 test('the site script never replaces something the browser needs', () => {
   const s = fs.readFileSync(new URL('../public/js/site.js', import.meta.url), 'utf8');
   for (const n of ['open', 'close', 'stop', 'print', 'focus', 'blur', 'find', 'fetch', 'scroll', 'scrollTo', 'alert', 'confirm']) assert.doesNotMatch(s, new RegExp(`^(async )?function ${n}\\(`, 'm'), n);
+});
+test('the client’s invite shows their own time', () => {
+  assert.equal(clientTime('2026-12-28T07:00:00.000Z', 30, 'Europe/Tallinn').local, 'Tallinn time: Monday 28 December 2026, 9:00 am to 9:30 am (GMT+2)');
+  assert.equal(clientTime('2026-12-28T01:00:00.000Z', 30, 'America/New_York').local, 'New York time: Sunday 27 December 2026, 8:00 pm to 8:30 pm (GMT-5)');
+  assert.match(clientTime('2027-07-01T07:00:00.000Z', 30, 'Europe/London').local, /8:00 am to 8:30 am \(GMT\+1\)/);
+  for (const bad of ['', undefined, 'Buy/now', 'https://evil.com', 'a b', '<b>']) assert.deepEqual(clientTime('2026-12-28T07:00:00.000Z', 30, bad), {});
+});
+test('the Google script puts that time in the invite', () => {
+  const src = fs.readFileSync(new URL('../scripts/google-call-links.gs', import.meta.url), 'utf8'); let ev;
+  const run = new Function('Calendar', 'Utilities', src + '; return makeCall;')({ Events: { insert: x => { ev = x; return { id: '1', hangoutLink: 'x' }; } } }, { getUuid: () => 'u' });
+  run(new Date('2026-12-28T07:00:00Z'), 30, 'a@example.com', 'Europe/Tallinn', 'Tallinn time: 9:00 am');
+  assert.deepEqual(ev.start, { dateTime: '2026-12-28T07:00:00.000Z', timeZone: 'Europe/Tallinn' }); assert.equal(ev.end.dateTime, '2026-12-28T07:30:00.000Z'); assert.match(ev.description, /^Tallinn time: 9:00 am\n/);
+  run(new Date('2026-12-28T07:00:00Z'), 30, ''); assert.deepEqual(ev.start, { dateTime: '2026-12-28T07:00:00.000Z' }); assert.match(ev.description, /^A free call/);
 });

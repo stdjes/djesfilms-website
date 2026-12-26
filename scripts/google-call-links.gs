@@ -11,7 +11,7 @@ function doPost(e) {
   if (b.kind === 'reply') return answer(sendReply(b));
   const start = new Date(b.starts), minutes = Number(b.minutes);
   if (!(start > new Date()) || !(minutes >= 5 && minutes <= 240) || !/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[a-z]{2,}$/i.test(b.email)) return answer({ error: 'bad request' });
-  return answer({ link: makeCall(start, minutes, b.email).link });
+  return answer({ link: makeCall(start, minutes, b.email, b.zone, b.local).link });
 }
 
 // The automatic email a visitor gets after sending a request. Answers come back to this Gmail.
@@ -23,11 +23,13 @@ function sendReply(b) {
   return { sent: true };
 }
 
-function makeCall(start, minutes, email) {
+// The invite shows the time in the client's own time zone. Your calendar still shows it in yours.
+function makeCall(start, minutes, email, zone, local) {
+  const at = d => Object.assign({ dateTime: d.toISOString() }, zone ? { timeZone: zone } : {});
   let ev = Calendar.Events.insert({
     summary: 'Call with Stephen Eze, djesfilms',
-    description: 'A free call about your video project. Join with the Google Meet link at the time above. To change the time, reply to this invite.',
-    start: { dateTime: start.toISOString() }, end: { dateTime: new Date(start.getTime() + minutes * 60000).toISOString() },
+    description: (local ? local + '\n\n' : '') + 'A free call about your video project. Join with the Google Meet link at the time above. To change the time, reply to this invite.',
+    start: at(start), end: at(new Date(start.getTime() + minutes * 60000)),
     attendees: email ? [{ email }] : [], guestsCanInviteOthers: false,
     conferenceData: { createRequest: { requestId: Utilities.getUuid(), conferenceSolutionKey: { type: 'hangoutsMeet' } } },
   }, 'primary', { conferenceDataVersion: 1, sendUpdates: email ? 'all' : 'none' });
