@@ -409,7 +409,7 @@ async function sendForm(channel) {
   try {
     const o = await post('/api/enquiries', d);
     if (o.whatsapp) { say(form, ['Saved. ', el('a', { href: o.whatsapp, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open WhatsApp' }), ' if it did not open by itself.']); if (tab && !tab.closed) tab.location.replace(o.whatsapp); else location.assign(o.whatsapp); }
-    else { tab?.close(); say(form, 'Thank you. Your details arrived and I’ll reply soon.'); }
+    else { tab?.close(); say(form, 'Thank you. Your request has been received and I’ll reply soon.'); }
     form.reset();
   } catch (x) { tab?.close(); say(form, x.message, true); } finally { bs.forEach(b => { b.disabled = false; }); }
 }
@@ -469,7 +469,7 @@ if (call) {
   async function load() {
     const o = await fetch('/api/calls').then(r => r.json()).catch(() => ({ slots: [] })); byDay = new Map(); if (o.zone) clocks(o); minutes = o.minutes || minutes;
     for (const t of o.slots) { const d = new Date(t), k = key(d); byDay.has(k) ? byDay.get(k).push(d) : byDay.set(k, [d]); }
-    const first = [...byDay.values()][0]?.[0]; if (!first) return say(call, 'No free times right now. Send me a message instead.');
+    const first = [...byDay.values()][0]?.[0]; if (!first) return say(call, 'No free times right now. Send a video edit request instead.');
     if (!byDay.has(day)) day = key(first); const [y, m] = day.split('-'); month = new Date(y, m, 1); draw();
   }
   prev.onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); draw(); }; next.onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); draw(); };
