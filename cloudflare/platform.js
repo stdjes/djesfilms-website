@@ -1,5 +1,6 @@
 // The same as lib/platform.js, for Cloudflare: the database lives inside a Durable Object,
 // videos and photos in R2, and the design files are served by Cloudflare itself.
+import { env } from 'cloudflare:workers';
 import { Halt } from '../lib/halt.js';
 
 let storage; // the live database, handed over each time the site wakes up
@@ -26,6 +27,12 @@ export const sample = () => '';
 export const COST = { N: 2 ** 14, r: 8, p: 5, maxmem: 64 * 2 ** 20 };
 // First run: the code is a Cloudflare secret, so only the owner of the account has it.
 export const firstCode = { read: () => { const c = process.env.SETUP_CODE || ''; return c.length >= 20 ? c : null; }, done() {} };
+
+// Alerts only ever go to the owner's own address, kept as a Cloudflare secret.
+export async function mail({ subject, text, replyTo }) {
+  if (!env.ALERT_TO || !env.ALERTS) return;
+  await env.ALERTS.send({ to: env.ALERT_TO, from: { email: 'alerts@' + new URL(env.SITE_URL).hostname, name: 'djesfilms website' }, subject, text, ...(replyTo ? { replyTo } : {}) });
+}
 
 export const PIECE = 20 * 2 ** 20; // larger files arrive in pieces of this size
 // The worker answers these before the site is asked.

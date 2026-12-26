@@ -10,6 +10,8 @@
   "durable_objects": { "bindings": [{ "name": "SITE", "class_name": "Site" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Site"] }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "djesfilms-media" }],
+  // Emails the owner about calls and messages. The address is the secret ALERT_TO.
+  "send_email": [{ "name": "ALERTS" }],
   // The public address. TRUST_PROXY is safe here: only Cloudflare can reach the site.
   "vars": { "SITE_URL": "https://djesfilms.com", "TRUST_PROXY": "1" }
 }

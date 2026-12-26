@@ -50,5 +50,6 @@ The same site also runs on Cloudflare: pages and database in a Durable Object, v
 
 - `npm run dev:cloudflare` runs it on this computer, `npm run test:cloudflare` runs the security checks on it.
 - **First time online:** turn on R2 in the Cloudflare dashboard, run `npx wrangler login` and create the bucket `djesfilms-media`. Set the secret `SETUP_CODE`, put the public address in `wrangler.jsonc` as `SITE_URL`, and run `npm run deploy:cloudflare`. After adding or changing public pages, `npm run tell-search` alerts Bing and other IndexNow search engines.
+- **Email alerts:** the owner gets an email when someone books a call or sends the form. Turn on Email Routing for the domain, confirm the address there, and set it as the secret `ALERT_TO`.
 - **Content:** `npm run copy:cloudflare -- files` copies the videos and photos. `npm run copy:cloudflare -- content https://address` copies the text, and only works before a password is chosen. After that the dashboard online is the real one.
 - **Going back:** Cloudflare keeps 30 days of database history.
