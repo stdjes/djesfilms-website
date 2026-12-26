@@ -1,6 +1,7 @@
 // The page is built only from elements and plain text, so nothing a visitor
 // types into a form can ever run as code in here.
 import { bell, overview } from './stats.js';
+import { sidebar, nameOf } from './nav.js';
 const $ = q => document.querySelector(q);
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -54,13 +55,16 @@ function gate(setup, problem, cloud) {
 
 // ------------------------------------------------------------------- frame
 const leave = () => !dirty || confirm('You have changes that are not saved. Leave without saving?');
-function go(v) { if (!leave()) return; dirty = false; view = v; editing = null; draw(); scrollTo(0, 0); }
+// "to" comes from the search: the setting or the item to open on that page.
+function go(v, to = {}) {
+  if (!leave()) return; dirty = false; view = v; editing = to.item ?? null; if (to.item) filter = 0; draw(); scrollTo(0, 0);
+  const spot = to.field && [...document.querySelectorAll('main form label')].find(l => l.textContent.startsWith(to.field)); if (!spot) return;
+  spot.scrollIntoView({ block: 'center' }); spot.classList.add('spot'); (spot.control || spot).focus({ preventScroll: true });
+}
 addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 function draw() {
-  const link = (id, label, n) => el('button', { onclick: () => go(id), 'aria-current': view === id ? 'page' : null }, label, n ? el('em', { textContent: n }) : null);
-  const side = el('nav', { className: 'side', 'aria-label': 'Dashboard' }, logo(), link('home', 'Overview'), link('enquiries', 'Enquiries', S.enquiries.filter(e => e.status === 'new').length), link('bookings', 'Booked calls', S.bookings.filter(b => b.status === 'booked' && b.starts > new Date().toISOString()).length), el('hr'),
-    ...Object.entries(S.schema).map(([k, c]) => link(k, c.label)), el('hr'), ...Object.entries(S.groups).map(([k, c]) => link(k, c.label)), el('hr'), link('security', 'Security'),
-    el('button', { onclick: async () => { if (leave() && await attempt(() => api('POST', 'logout'))) { dirty = false; S = null; start(); } } }, 'Log out'));
+  const side = sidebar(el, S, view, { logo, go, scroll: $('.side')?.scrollTop, counts: { enquiries: S.enquiries.filter(e => e.status === 'new').length, bookings: S.bookings.filter(b => b.status === 'booked' && b.starts > new Date().toISOString()).length },
+    logout: async () => { if (leave() && await attempt(() => api('POST', 'logout'))) { dirty = false; S = null; start(); } } });
   const main = el('main', {}); const head = (t, ...a) => el('div', { className: 'head' }, el('div', {}, el('button', { className: 'btn line nav', textContent: 'Menu', onclick: () => side.classList.toggle('on') }), el('h1', { textContent: t })), el('div', {}, ...a, ring = bell(el, S.notes, { open: async v => { if (!leave()) return; dirty = false; if (await attempt(reload)) { view = v; editing = null; draw(); scrollTo(0, 0); } }, read: ids => attempt(() => api('POST', 'notes', { ids })) })));
   const site = () => el('a', { className: 'btn line', href: '/', target: '_blank', rel: 'noopener', textContent: 'View site' });
   let panel = null;
@@ -76,8 +80,8 @@ function home(main, head, site) {
 // ------------------------------------------------------------------- inbox
 function inbox(main, head) {
   const calls = view === 'bookings', rows = S[view];
-  main.append(head(calls ? 'Booked calls' : 'Enquiries'));
-  if (!rows.length) return main.append(el('p', { className: 'empty', textContent: calls ? 'Calls people book on your site will appear here.' : 'Messages from your site will appear here, even if the person never sends the WhatsApp message.' }));
+  main.append(head(nameOf(S, view)));
+  if (!rows.length) return main.append(el('p', { className: 'empty', textContent: calls ? 'Calls people book on your site will appear here.' : 'Requests from your site will appear here, even if the person never sends the WhatsApp message.' }));
   for (const r of rows) {
     const st = el('select', { 'aria-label': 'Status', onchange: async () => { if (await attempt(() => api('PUT', `${view}/${r.id}`, { status: st.value }), 'Status saved')) reload(); else st.value = r.status; } }, S.inbox[view].map(x => el('option', { value: x, textContent: x[0].toUpperCase() + x.slice(1), selected: x === r.status })));
     const mail = /@/.test(r.contact), d = r.contact.replace(/\D/g, '');
@@ -85,7 +89,7 @@ function inbox(main, head) {
     const foot = r.link && /^https:\/\//.test(r.link) ? el('a', { href: r.link, target: '_blank', rel: 'noopener noreferrer nofollow', textContent: r.link }) : '';
     const info = calls ? [['Call time', when(r.starts) + ' (your time)'], ['Length', r.minutes + ' minutes'], ['Call link', r.link && /^https:\/\//.test(r.link) ? foot : ''], ['Email', reach], ['Their time zone', r.visitor_zone], ['Booked on', when(r.created)]] : [['Reach them at', reach], ['Needs', r.need], ['Budget', r.budget], ['Needed by', r.due], ['Footage', foot], ['Message', r.message], ['Chose', r.channel === 'whatsapp' ? 'WhatsApp' : 'Email or phone'], ['Received', when(r.created)]];
     main.append(el('div', { className: 'box card' }, el('div', { className: 'top' }, el('h2', { textContent: r.name }), st), el('dl', {}, info.filter(x => x[1]).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, v)])),
-      el('div', { className: 'actions' }, el('span'), el('button', { className: 'btn line bad', textContent: 'Delete', onclick: async () => { if (confirm(`Delete the ${calls ? 'call' : 'message'} from ${r.name}? This cannot be undone.`) && await attempt(() => api('DELETE', `${view}/${r.id}`), 'Deleted')) reload(); } }))));
+      el('div', { className: 'actions' }, el('span'), el('button', { className: 'btn line bad', textContent: 'Delete', onclick: async () => { if (confirm(`Delete the ${calls ? 'call' : 'request'} from ${r.name}? This cannot be undone.`) && await attempt(() => api('DELETE', `${view}/${r.id}`), 'Deleted')) reload(); } }))));
   }
 }
 
