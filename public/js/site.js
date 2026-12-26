@@ -198,7 +198,9 @@ if (cards.length) {
   clips.forEach(b => { b.onclick = () => pick(cards.findIndex(c => c.dataset.cat === b.dataset.cat)); });
   $$('[data-step]').forEach(b => { b.onclick = () => pick((lead + +b.dataset.step + cards.length) % cards.length); });
   const seek = seekbar($('.sounds'), () => loop, () => paused || playLead());
-  show(0);
+  // Never the same first video twice in a row.
+  let first = 0; try { if (cards.length > 1 && localStorage.getItem('first') === cards[0].dataset.id) first = 1; localStorage.setItem('first', cards[first].dataset.id); } catch {}
+  show(first);
   if (!still) (function tick(now = 0) { count(now); track(); seek(); requestAnimationFrame(tick); })(); else addEventListener('resize', track);
   new IntersectionObserver(([e]) => { inView = e.isIntersecting; inView ? playLead() : hold(); }, { threshold: .15 }).observe($('.fan'));
   document.addEventListener('visibilitychange', () => document.hidden ? hold() : playLead());
