@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { emailPage, device } from '../lib/email.js';
 import { callLink } from '../lib/calendar.js';
 test('nothing a visitor types can add to the alert email', () => {
@@ -15,4 +16,8 @@ test('the call link comes only from the owner’s script, and only if it is a Go
 });
 test('devices are named simply', () => {
   assert.equal(device('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605 Version/18.0 Mobile Safari/604'), 'iPhone, Safari'); assert.equal(device(''), '');
+});
+test('the site script never replaces something the browser needs', () => {
+  const s = fs.readFileSync(new URL('../public/js/site.js', import.meta.url), 'utf8');
+  for (const n of ['open', 'close', 'stop', 'print', 'focus', 'blur', 'find', 'fetch', 'scroll', 'scrollTo', 'alert', 'confirm']) assert.doesNotMatch(s, new RegExp(`^(async )?function ${n}\\(`, 'm'), n);
 });

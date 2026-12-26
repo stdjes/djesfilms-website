@@ -36,7 +36,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.conta
 
 // Player
 const dlg = $('#player'), screen = $('.screen', dlg);
-function open(d) {
+function openVideo(d) {
   if (!d.video && !d.embed) return;
   hold(); intro?.pause();
   dlg.className = d.shape === 'portrait' ? 'portrait' : '';
@@ -101,7 +101,7 @@ if (cover && !still) {
   new IntersectionObserver((es, o) => es.forEach(e => { if (e.isIntersecting) { o.disconnect(); if (!intro) ready = el('video', { src: cover.dataset.video, preload: 'auto', muted: true, playsInline: true }); } }), { rootMargin: '400px' }).observe(cover);
   if (matchMedia('(hover:hover)').matches) cover.addEventListener('mouseenter', () => { if (!intro && $('.sounds')) playHere(cover, true); });
 }
-$$('.open').forEach(b => b.addEventListener('click', () => b.closest('.rows') ? reel(b) : b.closest('.intro .frame') ? playHere(b) : open(b.dataset)));
+$$('.open').forEach(b => b.addEventListener('click', () => b.closest('.rows') ? reel(b) : b.closest('.intro .frame') ? playHere(b) : openVideo(b.dataset)));
 
 // A line that runs round the edge of a clip, from its first frame to its last.
 const SVG = 'http://www.w3.org/2000/svg';
@@ -192,8 +192,8 @@ function show(i, focus) {
 if (cards.length) {
   // A tap on the playing clip pauses it, and a tap on any other brings it forward.
   const pick = i => { if (paused) setPaused(false); show(i, true); };
-  cards.forEach((c, i) => { c.onclick = () => { if (i !== lead) pick(i); else if (still || !c.dataset.video) open(c.dataset); else setPaused(!paused); }; });
-  $('.big').onclick = () => open(cards[lead].dataset);
+  cards.forEach((c, i) => { c.onclick = () => { if (i !== lead) pick(i); else if (still || !c.dataset.video) openVideo(c.dataset); else setPaused(!paused); }; });
+  $('.big').onclick = () => openVideo(cards[lead].dataset);
   clips.forEach(b => { b.onclick = () => pick(cards.findIndex(c => c.dataset.cat === b.dataset.cat)); });
   $$('[data-step]').forEach(b => { b.onclick = () => pick((lead + +b.dataset.step + cards.length) % cards.length); });
   const seek = seekbar($('.sounds'), () => loop, () => paused || playLead());
@@ -392,12 +392,15 @@ if (form) form.onsubmit = async e => {
   const d = answers(form); d.channel = e.submitter?.value || 'email';
   if (d.link && !/^https?:\/\//i.test(d.link)) d.link = 'https://' + d.link; d.link = d.link.replace(/^http:/i, 'https:');
   const bs = $$('button', form); bs.forEach(b => { b.disabled = true; }); say(form, 'Sending…');
+  // Browsers only allow a new tab at the moment of the click, so it opens now and gets its address when the details are saved. Phones go straight to the app.
+  const tab = d.channel === 'whatsapp' && !matchMedia('(pointer:coarse)').matches ? window.open('', '_blank') : null;
+  if (tab) { tab.opener = null; tab.document.title = 'Opening WhatsApp…'; tab.document.body.textContent = 'Opening WhatsApp…'; }
   try {
     const o = await post('/api/enquiries', d);
-    if (o.whatsapp) { say(form, ['Saved. ', el('a', { href: o.whatsapp, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open WhatsApp' }), ' if it did not open by itself.']); window.open(o.whatsapp, '_blank', 'noopener'); }
-    else say(form, 'Thank you. Your details arrived and I’ll reply soon.');
+    if (o.whatsapp) { say(form, ['Saved. ', el('a', { href: o.whatsapp, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open WhatsApp' }), ' if it did not open by itself.']); if (tab && !tab.closed) tab.location.replace(o.whatsapp); else location.assign(o.whatsapp); }
+    else { tab?.close(); say(form, 'Thank you. Your details arrived and I’ll reply soon.'); }
     form.reset();
-  } catch (x) { say(form, x.message, true); } finally { bs.forEach(b => { b.disabled = false; }); }
+  } catch (x) { tab?.close(); say(form, x.message, true); } finally { bs.forEach(b => { b.disabled = false; }); }
 };
 
 // One place to get in touch, two ways to do it.
