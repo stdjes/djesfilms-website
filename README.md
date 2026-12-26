@@ -19,7 +19,7 @@
 
 **Two copies, two jobs**
 
-- **GitHub** gets this folder's code only. `.gitignore` keeps out `data/` (videos, logins, messages) and the sample videos. Use a private repository.
+- **GitHub** gets this folder's code only. `.gitignore` keeps out `data/` (videos, logins, messages) and the sample videos.
 - **Your web host** gets the folder made by `npm run host-copy`: `../upload-to-host`. It has the code, your content and only the videos and pictures the site uses. Your password, messages and bookings are left out. Run it again after big changes on this computer.
 
 **Going online**
