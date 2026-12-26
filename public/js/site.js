@@ -379,11 +379,17 @@ function need(form, names) {
   let first; for (const n of names) { const i = form.elements[n], bad = !i.value.trim(); i.setAttribute('aria-invalid', bad); if (bad) first ??= i; }
   if (first) { first.focus(); say(form, 'Fill in your name and how I can reach you.', true); } return !first;
 }
+// "Enter my own budget" opens a box for it, and what they type is sent as the budget.
+for (const pick of $$('select[name=budget]')) {
+  const box = $('.own', pick.form), show = () => { box.hidden = !pick.selectedOptions[0]?.hasAttribute('data-own'); };
+  pick.onchange = () => { show(); if (!box.hidden) $('input', box).focus(); }; pick.form.addEventListener('reset', () => setTimeout(show));
+}
+const answers = f => { const d = Object.fromEntries(new FormData(f)), own = f.elements.budget?.selectedOptions[0]?.hasAttribute('data-own'); if (own) d.budget = d.budget_own.trim(); delete d.budget_own; return d; };
 const form = $('#enquiry');
 $$('[data-pack]').forEach(a => a.addEventListener('click', () => { const t = form.elements.message; if (!t.value) t.value = `I’m interested in: ${a.dataset.pack}`; }));
 if (form) form.onsubmit = async e => {
   e.preventDefault(); if (!need(form, ['name', 'contact'])) return;
-  const d = Object.fromEntries(new FormData(form)); d.channel = e.submitter?.value || 'email';
+  const d = answers(form); d.channel = e.submitter?.value || 'email';
   if (d.link && !/^https?:\/\//i.test(d.link)) d.link = 'https://' + d.link; d.link = d.link.replace(/^http:/i, 'https:');
   const bs = $$('button', form); bs.forEach(b => { b.disabled = true; }); say(form, 'Sending…');
   try {
@@ -454,10 +460,13 @@ if (call) {
   }
   prev.onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); draw(); }; next.onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); draw(); };
   call.onsubmit = async e => {
-    e.preventDefault(); if (!slot || !need(call, ['name', 'contact'])) return; go.disabled = true;
+    e.preventDefault(); if (!slot || !need(call, ['name', 'contact'])) return;
+    const mail = call.elements.contact; if (!mail.validity.valid) { mail.setAttribute('aria-invalid', true); mail.focus(); return say(call, 'Check your email address, so I can send you the call link.', true); }
+    go.disabled = true; go.textContent = 'Booking…';
     try {
-      await post('/api/calls', { ...Object.fromEntries(new FormData(call)), starts: slot.toISOString(), visitor_zone: zone });
-      say(call, `Booked for ${slot.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}${far ? ` (${theirs(slot)})` : ''}. I’ll send you the call link.`); call.reset(); slot = null; await load();
+      const done = await post('/api/calls', { ...Object.fromEntries(new FormData(call)), starts: slot.toISOString(), visitor_zone: zone });
+      const text = `Booked for ${slot.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}${far ? ` (${theirs(slot)})` : ''}. `;
+      say(call, done.link ? [text, el('a', { href: done.link, target: '_blank', rel: 'noopener noreferrer', textContent: 'This is your call link' }), ', and it is in the invite I sent to your email.'] : text + 'I’ll send you the call link.'); call.reset(); slot = null; await load();
     } catch (x) { say(call, x.message, true); slot = null; await load(); }
   };
   load();

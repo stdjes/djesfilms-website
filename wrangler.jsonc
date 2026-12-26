@@ -6,7 +6,7 @@
   "preview_urls": false,
   "observability": { "enabled": true },
   "build": { "command": "node cloudflare/files.js", "watch_dir": ["public", "admin"] },
-  "assets": { "directory": "cloudflare/dist", "binding": "ASSETS", "run_worker_first": ["/admin", "/admin/"] },
+  "assets": { "directory": "cloudflare/dist", "binding": "ASSETS", "run_worker_first": ["/admin", "/admin/", "/admin/index*"] },
   "durable_objects": { "bindings": [{ "name": "SITE", "class_name": "Site" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Site"] }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "djesfilms-media" }],

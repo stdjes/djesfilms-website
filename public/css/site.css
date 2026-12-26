@@ -313,3 +313,4 @@ button:active>.play{transform:scale(.93)}
 @media(prefers-reduced-transparency:reduce){.play{background:#1b120ce6}}
 .rows .play,.card .play,.grid .play{background-color:#0000003d}
 .ic.tri{width:15px;height:15px;fill:currentColor;stroke:none;flex:none}.link .ic.tri{display:inline-block;margin-right:8px;vertical-align:-1px}
+#call .who:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.who .full{grid-column:1/-1}.own[hidden]{display:none}@media(max-width:560px){#call .who:not([hidden]){grid-template-columns:minmax(0,1fr)}}

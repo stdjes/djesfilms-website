@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers';
 import { Halt } from '../lib/halt.js';
 import { sendWhatsApp } from '../lib/whatsapp.js';
+import { callLink as ask } from '../lib/calendar.js';
 
 let storage; // the live database, handed over each time the site wakes up
 export const connect = s => { storage = s; };
@@ -30,11 +31,14 @@ export const COST = { N: 2 ** 14, r: 8, p: 5, maxmem: 64 * 2 ** 20 };
 export const firstCode = { read: () => { const c = process.env.SETUP_CODE || ''; return c.length >= 20 ? c : null; }, done() {} };
 
 // Alerts only ever go to the owner's own address, kept as a Cloudflare secret.
-export async function mail({ subject, text, replyTo }) {
+export async function mail({ subject, text, html }) {
   if (!env.ALERT_TO || !env.ALERTS) return;
-  await env.ALERTS.send({ to: env.ALERT_TO, from: { email: 'alerts@' + new URL(env.SITE_URL).hostname, name: 'djesfilms website' }, subject, text, ...(replyTo ? { replyTo } : {}) });
+  await env.ALERTS.send({ to: env.ALERT_TO, from: { email: 'alerts@' + new URL(env.SITE_URL).hostname, name: 'djesfilms website' }, subject, text, html });
 }
 export const whatsapp = values => sendWhatsApp(env, values);
+export const callLink = call => ask(env, call);
+// Written by the worker from what Cloudflare knows, never by the visitor.
+export const place = req => { try { return JSON.parse(decodeURIComponent(req.headers['x-visitor-place'] || '')); } catch { return {}; } };
 
 export const PIECE = 20 * 2 ** 20; // larger files arrive in pieces of this size
 // The worker answers these before the site is asked.

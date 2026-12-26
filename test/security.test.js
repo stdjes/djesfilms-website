@@ -10,13 +10,14 @@ import crypto from 'node:crypto';
 // The same checks run on both versions: npm test, and npm run test:cloudflare.
 const CLOUD = process.env.CLOUD === '1', CODE = crypto.randomBytes(16).toString('hex');
 const PORT = 4877, BASE = `http://localhost:${PORT}`, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'djes-test-'));
+const DOOR = '/door-' + crypto.randomBytes(6).toString('hex'); // the private dashboard address
 const PW = crypto.randomBytes(12).toString('base64url'); // made fresh for each run
 let proc, cookie = '', csrf = '', auth;
 const root = path.resolve(import.meta.dirname, '..');
-const start = () => CLOUD ? spawn('node_modules/.bin/wrangler', ['dev', '--port', PORT, '--persist-to', path.join(dir, 'cloud'), '--var', 'SETUP_CODE:' + CODE, '--var', 'SITE_URL:' + BASE, '--show-interactive-dev-session=false', '--log-level', 'info'], { cwd: root, detached: true, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }) : spawn('node', ['server.js'], { cwd: root, env: { ...process.env, PORT, DATA_DIR: dir, SITE_URL: BASE } });
+const start = () => CLOUD ? spawn('node_modules/.bin/wrangler', ['dev', '--port', PORT, '--persist-to', path.join(dir, 'cloud'), '--var', 'SETUP_CODE:' + CODE, '--var', 'SITE_URL:' + BASE, '--var', 'ADMIN_PATH:' + DOOR, '--show-interactive-dev-session=false', '--log-level', 'info'], { cwd: root, detached: true, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }) : spawn('node', ['server.js'], { cwd: root, env: { ...process.env, PORT, DATA_DIR: dir, SITE_URL: BASE, ADMIN_PATH: DOOR } });
 const boot = () => new Promise((ok, no) => { proc = start(); proc.stdout.on('data', d => { if (process.env.LOUD) process.stderr.write(d); if (/Dashboard|Ready on/.test(d)) ok(); }); proc.stderr.on('data', d => (!CLOUD || process.env.LOUD) && process.stderr.write(d)); proc.on('exit', c => c && no(new Error('server stopped'))); });
 const stop = () => new Promise(r => { proc.on('exit', r); CLOUD ? process.kill(-proc.pid, 'SIGTERM') : proc.kill(); });
-const call = (m, u, body, h = {}) => fetch(BASE + u, { method: m, redirect: 'manual', headers: { Origin: BASE, ...(body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}), ...h }, body: body && !Buffer.isBuffer(body) ? JSON.stringify(body) : body });
+const call = (m, u, body, h = {}) => fetch(BASE + u, { method: m, redirect: 'manual', headers: { Origin: BASE, 'X-Door': DOOR, ...(body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}), ...h }, body: body && !Buffer.isBuffer(body) ? JSON.stringify(body) : body });
 const admin = (m, u, body, h = {}) => call(m, '/api/admin/' + u, body, { Cookie: cookie, 'X-CSRF': csrf, ...h });
 const raw = (p, headers = {}) => new Promise((ok, no) => http.get({ port: PORT, host: '127.0.0.1', path: p, headers: { Host: `localhost:${PORT}`, ...headers } }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ status: r.statusCode, body: b, headers: r.headers })); }).on('error', no));
 
@@ -39,6 +40,15 @@ test('strangers cannot read or change anything in the dashboard', async () => {
     assert.equal((await call(m, '/api/admin/' + u, b)).status, 401, `${m} ${u}`);
   assert.equal((await call('GET', '/api/admin/all', null, { Cookie: 'djes=' + 'A'.repeat(43) })).status, 401);
 });
+test('the dashboard opens only at its private address', async () => {
+  const r = await call('GET', DOOR); assert.equal(r.status, 200); assert.match(r.headers.get('x-robots-tag'), /noindex/); assert.equal(r.headers.get('cache-control'), 'no-store');
+  for (const u of ['/admin', '/admin/', '/admin/index.html', '/admin/index']) assert.equal((await fetch(BASE + u)).status, 404, u);
+  for (const h of [{}, { 'X-Door': '/admin' }]) {
+    assert.equal((await fetch(BASE + '/api/admin/state', { headers: h })).status, 404);
+    assert.equal((await fetch(BASE + '/api/admin/login', { method: 'POST', headers: { ...h, Origin: BASE, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: PW }) })).status, 404, 'even the right password');
+  }
+  for (const u of ['/', '/portfolio', '/robots.txt', '/sitemap.xml', '/llms.txt', '/admin/admin.js']) assert.ok(!(await (await call('GET', u)).text()).includes(DOOR), u);
+});
 test('another website cannot act through a logged-in browser', async () => {
   assert.equal((await admin('PUT', 'settings/contact', { email: 'x@evil.com' }, { Origin: 'https://evil.com' })).status, 403);
   assert.equal((await admin('PUT', 'settings/contact', { email: 'x@evil.com' }, { 'X-CSRF': 'nope' })).status, 403);
@@ -46,7 +56,7 @@ test('another website cannot act through a logged-in browser', async () => {
   assert.equal((await raw('/', { Host: 'evil.com' })).status, 421);
 });
 test('protective headers are on every page', async () => {
-  for (const u of ['/', '/portfolio', '/admin', '/nope', '/api/nope']) {
+  for (const u of ['/', '/portfolio', DOOR, '/admin', '/nope', '/api/nope']) {
     const h = (await call('GET', u)).headers, c = h.get('content-security-policy');
     assert.match(c, /default-src 'none'/); assert.match(c, /frame-ancestors 'none'/); assert.doesNotMatch(c, /unsafe/); assert.equal(h.get('x-content-type-options'), 'nosniff'); assert.equal(h.get('x-powered-by'), null);
   }
@@ -119,7 +129,7 @@ test('search engines and AI assistants can read the facts, and nothing private',
   for (const u of ['/sitemap.xml', '/llms.txt']) assert.ok(!(await get(u)).includes('find-me'));
   await admin('PUT', 'items/jobs/' + job, { search: true });
   for (const u of ['/sitemap.xml', '/llms.txt']) assert.ok((await get(u)).includes('find-me')); assert.equal((await call('GET', '/for/find-me')).headers.get('x-robots-tag'), null);
-  assert.match(await get('/robots.txt'), /Disallow: \/admin[\s\S]*Sitemap:/); assert.ok(!(await get('/llms.txt')).includes('/admin'));
+  assert.match(await get('/robots.txt'), /Disallow: \/api[\s\S]*Sitemap:/); assert.ok(!(await get('/llms.txt')).includes('/admin'));
   await admin('DELETE', 'items/jobs/' + job); await admin('DELETE', 'items/projects/' + id);
 });
 test('database tricks are treated as text or refused', async () => {
@@ -166,6 +176,13 @@ test('oversized and broken requests are refused calmly', async () => {
   assert.equal((await call('POST', '/api/enquiries', { name: 'a'.repeat(50000), contact: 'a@b.co' })).status, 413);
   const r = await fetch(BASE + '/api/enquiries', { method: 'POST', headers: { Origin: BASE, 'Content-Type': 'application/json' }, body: '{bad' }); assert.equal(r.status, 400); assert.doesNotMatch(await r.text(), /at |Error|node/);
   assert.equal((await call('POST', '/')).status, 405);
+});
+test('a booking takes a name and a real email, and nothing else', async () => {
+  const { slots } = await (await call('GET', '/api/calls')).json(), b = { name: 'Detail <b>Test</b>', contact: 'd@example.com', starts: slots.at(-1) };
+  for (const bad of [{ contact: '+442079460000' }, { name: '' }, { link: 'https://evil.com' }]) assert.equal((await call('POST', '/api/calls', { ...b, ...bad })).status, 400, JSON.stringify(bad));
+  const r = await call('POST', '/api/calls', b); assert.equal(r.status, 200); assert.equal((await r.json()).link, '');
+  const row = (await (await admin('GET', 'all')).json()).bookings.find(x => x.contact === b.contact); assert.equal(row.name, b.name); assert.equal(row.link, null);
+  await admin('DELETE', 'bookings/' + row.id);
 });
 test('a call can only be booked at an open time, once', async () => {
   const { slots } = await (await call('GET', '/api/calls')).json(); assert.ok(slots.length); const b = { name: 'A', contact: 'a@b.co' };

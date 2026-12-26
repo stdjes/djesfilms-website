@@ -13,7 +13,7 @@ let tt; const toast = (t, bad) => { const b = $('#toast'); b.textContent = t; b.
 const logo = () => el('div', { className: 'logo', role: 'img', 'aria-label': 'djesfilms' }, el('img', { src: '/img/logo.png', alt: '' }), el('i'));
 
 async function api(method, url, body) {
-  const r = await fetch('/api/admin/' + url, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), 'X-CSRF': csrf }, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
+  const r = await fetch('/api/admin/' + url, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), 'X-CSRF': csrf, 'X-Door': location.pathname.replace(/\/$/, '') }, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
   const o = r && await r.json().catch(() => null);
   if (!r) throw new Error('The site is not running. Start it and try again.');
   if (r.status === 401 && S) { S = null; start(); }
@@ -83,7 +83,7 @@ function inbox(main, head) {
     const mail = /@/.test(r.contact), d = r.contact.replace(/\D/g, '');
     const reach = el('a', mail ? { href: 'mailto:' + encodeURIComponent(r.contact).replace('%40', '@') } : { href: 'https://wa.me/' + d, target: '_blank', rel: 'noopener noreferrer' }, r.contact);
     const foot = r.link && /^https:\/\//.test(r.link) ? el('a', { href: r.link, target: '_blank', rel: 'noopener noreferrer nofollow', textContent: r.link }) : '';
-    const info = calls ? [['Call time', when(r.starts) + ' (your time)'], ['Length', r.minutes + ' minutes'], ['Reach them at', reach], ['Their time zone', r.visitor_zone]] : [['Reach them at', reach], ['Needs', r.need], ['Budget', r.budget], ['Needed by', r.due], ['Footage', foot], ['Message', r.message], ['Chose', r.channel === 'whatsapp' ? 'WhatsApp' : 'Email or phone'], ['Received', when(r.created)]];
+    const info = calls ? [['Call time', when(r.starts) + ' (your time)'], ['Length', r.minutes + ' minutes'], ['Call link', r.link && /^https:\/\//.test(r.link) ? foot : ''], ['Email', reach], ['Their time zone', r.visitor_zone], ['Booked on', when(r.created)]] : [['Reach them at', reach], ['Needs', r.need], ['Budget', r.budget], ['Needed by', r.due], ['Footage', foot], ['Message', r.message], ['Chose', r.channel === 'whatsapp' ? 'WhatsApp' : 'Email or phone'], ['Received', when(r.created)]];
     main.append(el('div', { className: 'box card' }, el('div', { className: 'top' }, el('h2', { textContent: r.name }), st), el('dl', {}, info.filter(x => x[1]).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, v)])),
       el('div', { className: 'actions' }, el('span'), el('button', { className: 'btn line bad', textContent: 'Delete', onclick: async () => { if (confirm(`Delete the ${calls ? 'call' : 'message'} from ${r.name}? This cannot be undone.`) && await attempt(() => api('DELETE', `${view}/${r.id}`), 'Deleted')) reload(); } }))));
   }

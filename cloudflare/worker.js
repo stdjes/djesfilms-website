@@ -78,13 +78,15 @@ export default {
       if (main.protocol === 'https:' && (host !== main.host || url.protocol === 'http:') && other && ['GET', 'HEAD'].includes(request.method)) return protect(new Response(null, { status: 301, headers: { Location: main.origin + url.pathname + url.search } }), env);
       if (host !== main.host) throw new Halt(421, 'Unknown address.');
       if (url.pathname.startsWith('/media/')) return protect(await media(request, env, url.pathname.slice(7)), env);
-      if (['/admin', '/admin/'].includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
+      const door = env.ADMIN_PATH || '/admin';
+      if ([door, door + '/'].includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
         const page = await env.ASSETS.fetch(new URL('/admin/', url));
         return protect(new Response(page.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' } }), env);
       }
       if (url.pathname === '/api/load' && request.method === 'POST') { const { code, content } = await request.json(); return protect(json(200, await site(env).load(code, content)), env); }
       // The visitor's address comes from Cloudflare, never from the visitor.
       const h = new Headers(request.headers); h.set('x-forwarded-for', request.headers.get('cf-connecting-ip') || '?'); h.set('cf-ipcountry', request.cf?.country || '');
+      const cf = request.cf || {}; h.set('x-visitor-place', request.method === 'POST' ? encodeURIComponent(JSON.stringify({ city: cf.city, region: cf.region, country: cf.country, timezone: cf.timezone, provider: cf.asOrganization })) : '');
       if (url.pathname.startsWith('/api/admin/upload/')) return protect(await upload(request, env, h, url), env);
       const ask = new Request(request, { headers: h, redirect: 'manual' });
       return protect(await site(env).fetch(ask), env);
