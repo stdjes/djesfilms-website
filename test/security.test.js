@@ -7,12 +7,15 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+// The same checks run on both versions: npm test, and npm run test:cloudflare.
+const CLOUD = process.env.CLOUD === '1', CODE = crypto.randomBytes(16).toString('hex');
 const PORT = 4877, BASE = `http://localhost:${PORT}`, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'djes-test-'));
 const PW = crypto.randomBytes(12).toString('base64url'); // made fresh for each run
 let proc, cookie = '', csrf = '', auth;
 const root = path.resolve(import.meta.dirname, '..');
-const boot = () => new Promise((ok, no) => { proc = spawn('node', ['server.js'], { cwd: root, env: { ...process.env, PORT, DATA_DIR: dir, SITE_URL: BASE } }); proc.stdout.on('data', d => /Dashboard/.test(d) && ok()); proc.stderr.on('data', d => process.stderr.write(d)); proc.on('exit', c => c && no(new Error('server stopped'))); });
-const stop = () => new Promise(r => { proc.on('exit', r); proc.kill(); });
+const start = () => CLOUD ? spawn('node_modules/.bin/wrangler', ['dev', '--port', PORT, '--persist-to', path.join(dir, 'cloud'), '--var', 'SETUP_CODE:' + CODE, '--show-interactive-dev-session=false', '--log-level', 'info'], { cwd: root, detached: true, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } }) : spawn('node', ['server.js'], { cwd: root, env: { ...process.env, PORT, DATA_DIR: dir, SITE_URL: BASE } });
+const boot = () => new Promise((ok, no) => { proc = start(); proc.stdout.on('data', d => { if (process.env.LOUD) process.stderr.write(d); if (/Dashboard|Ready on/.test(d)) ok(); }); proc.stderr.on('data', d => (!CLOUD || process.env.LOUD) && process.stderr.write(d)); proc.on('exit', c => c && no(new Error('server stopped'))); });
+const stop = () => new Promise(r => { proc.on('exit', r); CLOUD ? process.kill(-proc.pid, 'SIGTERM') : proc.kill(); });
 const call = (m, u, body, h = {}) => fetch(BASE + u, { method: m, redirect: 'manual', headers: { Origin: BASE, ...(body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}), ...h }, body: body && !Buffer.isBuffer(body) ? JSON.stringify(body) : body });
 const admin = (m, u, body, h = {}) => call(m, '/api/admin/' + u, body, { Cookie: cookie, 'X-CSRF': csrf, ...h });
 const raw = (p, headers = {}) => new Promise((ok, no) => http.get({ port: PORT, host: '127.0.0.1', path: p, headers: { Host: `localhost:${PORT}`, ...headers } }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ status: r.statusCode, body: b, headers: r.headers })); }).on('error', no));
@@ -22,14 +25,14 @@ after(async () => { await stop(); fs.rmSync(dir, { recursive: true, force: true 
 
 test('setup needs the code from this computer, and a strong password', async () => {
   assert.equal((await call('POST', '/api/admin/setup', { code: 'wrong', password: PW })).status, 403);
-  const code = fs.readFileSync(path.join(dir, 'setup-code.txt'), 'utf8').trim();
+  const code = CLOUD ? CODE : fs.readFileSync(path.join(dir, 'setup-code.txt'), 'utf8').trim();
   assert.equal((await call('POST', '/api/admin/setup', { code, password: 'short' })).status, 400);
   assert.equal((await call('POST', '/api/admin/setup', { code, password: 'djesfilms-2026!' })).status, 400);
   const r = await call('POST', '/api/admin/setup', { code, password: PW }); assert.equal(r.status, 200);
   const sc = r.headers.get('set-cookie'); assert.match(sc, /HttpOnly/); assert.match(sc, /SameSite=Strict/);
   cookie = sc.split(';')[0]; csrf = (await (await admin('GET', 'state')).json()).csrf;
   assert.equal((await call('POST', '/api/admin/setup', { code, password: PW })).status, 403, 'setup cannot run twice');
-  assert.equal(fs.existsSync(path.join(dir, 'setup-code.txt')), false);
+  if (!CLOUD) assert.equal(fs.existsSync(path.join(dir, 'setup-code.txt')), false);
 });
 test('strangers cannot read or change anything in the dashboard', async () => {
   for (const [m, u, b] of [['GET', 'all'], ['PUT', 'settings/contact', { email: 'x@evil.com' }], ['POST', 'items/projects', { title: 'x', category_id: 1 }], ['DELETE', 'items/projects/1'], ['DELETE', 'enquiries/1'], ['PUT', 'upload/image', Buffer.from('x')], ['POST', 'password', {}], ['POST', 'two-step/off', {}]])
@@ -52,7 +55,7 @@ test('protective headers are on every page', async () => {
 test('private files cannot be reached', async () => {
   for (const u of ['/../data/site.db', '/%2e%2e/data/site.db', '/data/site.db', '/media/../site.db', '/media/..%2fsite.db', '/media/site.db', '/server.js', '/lib/auth.js', '/admin/../server.js', '/.env', '/package.json', '/media/%00.jpg'])
     assert.notEqual((await raw(u)).status, 200, u);
-  assert.equal(fs.statSync(path.join(dir, 'site.db')).mode & 0o077, 0); assert.equal(fs.statSync(dir).mode & 0o077, 0);
+  if (!CLOUD) assert.equal(fs.statSync(path.join(dir, 'site.db')).mode & 0o077, 0); if (!CLOUD) assert.equal(fs.statSync(dir).mode & 0o077, 0);
 });
 test('code typed into any field shows as plain text', async () => {
   const x = `"><img src=x onerror=alert(1)><script>alert(1)</script>'\``;
@@ -101,7 +104,7 @@ test('visits are counted without cookies or personal details, and only the owner
   assert.equal((await tell({ kind: 'view', page: '/' }, { Origin: 'https://evil.com' })).status, 403);
   await tell({ kind: 'view', page: '/', ref: 'https://<b>x.com/' }, { 'User-Agent': 'Mozilla Two' }); await call('GET', '/', null, { 'User-Agent': 'Mozilla/5.0 (compatible; OAI-SearchBot/1.3)' });
   assert.ok((await read()).readers.some(x => x.name === 'ChatGPT'));
-  const { DatabaseSync } = await import('node:sqlite'), d = new DatabaseSync(path.join(dir, 'site.db'), { readOnly: true }), kept = JSON.stringify(d.prepare('SELECT * FROM hits').all()); d.close(); assert.doesNotMatch(kept, /127\.0\.0\.1|::1|Mozilla|<b>/);
+  if (!CLOUD) { const { DatabaseSync } = await import('node:sqlite'), d = new DatabaseSync(path.join(dir, 'site.db'), { readOnly: true }), kept = JSON.stringify(d.prepare('SELECT * FROM hits').all()); d.close(); assert.doesNotMatch(kept, /127\.0\.0\.1|::1|Mozilla|<b>/); }
   const n = (await (await admin('GET', 'notes')).json()).notes, id = n[0].id; assert.ok(n[0].fresh); await admin('POST', 'notes', { ids: [id] }); assert.equal((await (await admin('GET', 'notes')).json()).notes.find(x => x.id === id).fresh, false);
   assert.equal((await admin('POST', 'notes', { ids: ['<script>'] })).status, 400); assert.equal((await admin('POST', 'notes', { ids: [id] }, { 'X-CSRF': 'x' })).status, 403);
 });
@@ -141,7 +144,22 @@ test('uploads are judged by content, not by name', async () => {
   const { name } = await (await admin('PUT', 'upload/image', jpg)).json(); assert.match(name, /^[a-f0-9]{32}\.jpg$/);
   const r = await call('GET', '/media/' + name); assert.equal(r.headers.get('content-type'), 'image/jpeg'); await r.arrayBuffer();
   assert.equal((await call('GET', '/media/' + name, null, { Range: 'bytes=0-3' })).status, 206); assert.equal((await call('GET', '/media/' + name, null, { Range: 'bytes=999-' })).status, 416);
-  assert.equal(fs.readdirSync(path.join(dir, 'uploads')).some(f => f.endsWith('.part')), false);
+  if (!CLOUD) assert.equal(fs.readdirSync(path.join(dir, 'uploads')).some(f => f.endsWith('.part')), false);
+});
+test('large videos arrive in pieces, only from the owner', { skip: !CLOUD }, async () => {
+  const { piece } = await (await admin('GET', 'state')).json(); assert.ok(piece > 5e6);
+  const film = Buffer.concat([Buffer.from('\0\0\0\x18ftypmp42', 'latin1'), crypto.randomBytes(piece + 5e6)]);
+  assert.equal((await admin('PUT', 'upload/video', film)).status, 413, 'too big for one go');
+  assert.equal((await call('PUT', '/api/admin/upload/video?start=1', film.subarray(0, piece))).status, 401); assert.equal((await admin('PUT', 'upload/video?start=1', Buffer.from('<html>not a film</html>'))).status, 400);
+  const a = await (await admin('PUT', 'upload/video?start=1', film.subarray(0, piece))).json(), at = `upload/video?key=${a.key}&id=${encodeURIComponent(a.id)}&part=2`;
+  assert.equal((await call('PUT', '/api/admin/' + at, film.subarray(piece))).status, 401); assert.equal((await admin('PUT', 'upload/video?key=../x&id=1&part=2', film.subarray(piece))).status, 400);
+  const b = await (await admin('PUT', at, film.subarray(piece))).json(), done = await admin('POST', at, { parts: [a.etag, b.etag] }); assert.equal(done.status, 200);
+  const { name } = await done.json(), back = await call('GET', '/media/' + name); assert.equal(back.headers.get('content-type'), 'video/mp4'); assert.ok(Buffer.from(await back.arrayBuffer()).equals(film), 'the same film comes back');
+  const cut = await call('GET', '/media/' + name, null, { Range: 'bytes=100-199' }); assert.equal(cut.headers.get('content-range'), `bytes 100-199/${film.length}`); assert.ok(Buffer.from(await cut.arrayBuffer()).equals(film.subarray(100, 200)));
+});
+test('the owner-only doors on Cloudflare stay shut', { skip: !CLOUD }, async () => {
+  assert.equal((await (await call('POST', '/api/load', { code: CODE, content: {} })).json()).ok, false, 'closed once a password exists');
+  for (const key of ['', 'x', 'a'.repeat(64)]) assert.equal((await (await call('POST', '/api/upkeep', { key, job: { do: 'copy' } })).json()).ok, false);
 });
 test('oversized and broken requests are refused calmly', async () => {
   assert.equal((await call('POST', '/api/enquiries', { name: 'a'.repeat(50000), contact: 'a@b.co' })).status, 413);
@@ -180,5 +198,5 @@ test('bots and floods are slowed down', async () => {
   let last; for (let i = 0; i < 10; i++) last = (await call('POST', '/api/admin/login', { password: 'guess' + i })).status; assert.equal(last, 429);
   for (let i = 0; i < 8; i++) last = (await call('POST', '/api/enquiries', { name: 'a', contact: 'a@b.co' })).status; assert.equal(last, 429);
 });
-test('a public address without https is refused', () => new Promise(ok => { const p = spawn('node', ['server.js'], { cwd: root, env: { ...process.env, HOST: '0.0.0.0', PORT: 4878, DATA_DIR: dir, SITE_URL: '' } }); p.on('exit', c => { assert.notEqual(c, 0); ok(); }); }));
+test('a public address without https is refused', { skip: CLOUD }, () => new Promise(ok => { const p = spawn('node', ['server.js'], { cwd: root, env: { ...process.env, HOST: '0.0.0.0', PORT: 4878, DATA_DIR: dir, SITE_URL: '' } }); p.on('exit', c => { assert.notEqual(c, 0); ok(); }); }));
 test('two-step codes match the published standard', () => assert.equal(auth.totpAt('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', Math.floor(1111111109 / 30)), '081804'));

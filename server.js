@@ -1,11 +1,13 @@
 // Runs the site on a computer or a normal server.
+import http from 'node:http';
 import { PORT, HOST, SITE_URL } from './lib/config.js';
 import { backup } from '#platform';
-import { server } from './lib/app.js';
+import { listener } from './lib/app.js';
 import { setupCode } from './lib/auth.js';
 import { launch } from './lib/seo.js';
 import { tidy } from './lib/stats.js';
 
+const server = http.createServer({ maxHeaderSize: 16 * 1024 }, listener);
 server.headersTimeout = 15e3; server.requestTimeout = 15 * 60e3; server.keepAliveTimeout = 5e3; server.maxConnections = 500;
 launch();
 const safeBackup = () => { try { backup(); } catch (e) { console.error('Backup failed:', e.message); } };
