@@ -6,7 +6,7 @@ test('the WhatsApp alert goes only to the owner, as the approved template', asyn
   let got; const ok = async (url, o) => { got = { url, ...o, body: JSON.parse(o.body) }; return new Response('{}'); };
   assert.equal(await sendWhatsApp(env, ['A\n\tB', 'Monday', ''], ok), true);
   assert.equal(new URL(got.url).host, 'graph.facebook.com'); assert.equal(got.body.to, env.WHATSAPP_TO); assert.equal(got.body.template.name, 'call_booked');
-  assert.deepEqual(got.body.template.components[0].parameters.map(p => p.text), ['A B', 'Monday', '-']);
+  assert.deepEqual(got.body.template.components.map(c => [c.type, ...c.parameters.map(p => p.text)]), [['header', 'A'], ['body', 'A B', 'Monday', '-']]);
 });
 test('nothing is sent before it is set up, and a refusal never shows the key', async () => {
   assert.equal(await sendWhatsApp({}, ['A'], () => assert.fail('sent')), false);
